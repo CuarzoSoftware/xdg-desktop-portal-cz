@@ -1,5 +1,7 @@
 # xdg-desktop-portal-cz
 
+> This project is part of the [Cuarzo Framework](https://github.com/CuarzoSoftware/Cuarzo). Follow the instructions there to build and install it.
+
 The [xdg-desktop-portal](https://flatpak.github.io/xdg-desktop-portal/) backend of the Cuarzo desktop.
 
 It currently implements **screen casting** (`org.freedesktop.impl.portal.ScreenCast`), used by browsers,
