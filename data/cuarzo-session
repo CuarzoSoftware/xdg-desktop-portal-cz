@@ -7,10 +7,15 @@
 #   through xdg-desktop-portal-cz) and theme. Portals already running (e.g. from another session of
 #   this user) are stopped; once Crystals is up, xdg-desktop-portal-cz is started and then
 #   xdg-desktop-portal restarted, so it uses the Cuarzo backend right away.
+# - Gives Crystals and its shell (Firmament, Shelf, Desk) a high CPU priority (nice CUARZO_NICE,
+#   -11 by default; 0 disables it), so the desktop stays smooth under load: inherited if the user
+#   may renice, else granted by RealtimeKit to their threads. Apps launched from them run at the
+#   normal priority.
 # - Runs Crystals, then restores the previous activation environment and restarts the portals again,
 #   so another session of this user (e.g. GNOME on another TTY) keeps working.
 
 COMPOSITOR="${CUARZO_COMPOSITOR:-cz-crystals}"
+NICE="${CUARZO_NICE:--11}"
 SOCKET="${CZ_LOUVRE_WAYLAND_DISPLAY:-louvre}"
 
 # Session environment (inherited by Crystals and the apps it launches)
@@ -70,6 +75,48 @@ restore_env() {
     done
 }
 
+# High priority (nice NICE) for the desktop: Crystals and its shell (Firmament, Shelf, Desk).
+# Allowed (CAP_SYS_NICE, RLIMIT_NICE): this shell's, inherited by them (apps launched from them get
+# the normal one back, see CZProcess::SpawnDetached()). Else RealtimeKit grants it (down to its
+# MinNiceLevel, -15), per thread and not inherited (reset on fork): see boost_session().
+priority_inherited() {
+    [ "$NICE" -lt 0 ] 2>/dev/null && renice -n "$NICE" -p $$ >/dev/null 2>&1
+}
+
+# Whether process $1 descends from process $2
+descends() {
+    pid=$1
+    while [ -n "$pid" ] && [ "$pid" -gt 1 ] 2>/dev/null; do
+        [ "$pid" = "$2" ] && return 0
+        pid="$(awk '{ print $4 }' "/proc/$pid/stat" 2>/dev/null)"
+    done
+    return 1
+}
+
+# Every thread of process $1, through RealtimeKit
+boost_process() {
+    for task in /proc/"$1"/task/*; do
+        busctl --system call org.freedesktop.RealtimeKit1 /org/freedesktop/RealtimeKit1 \
+            org.freedesktop.RealtimeKit1 MakeThreadHighPriorityWithPID tti "$1" "${task##*/}" -- "$NICE" >/dev/null 2>&1
+    done
+}
+
+# Crystals ($1) and its shell, once they're up (their threads too: a few seconds later, again)
+boost_session() {
+    [ "$NICE" -lt 0 ] 2>/dev/null && have busctl && have pgrep || return
+
+    for round in 1 2; do
+        sleep "$([ $round = 1 ] && echo 3 || echo 10)"
+        boost_process "$1"
+
+        for app in cz-firmament cz-shelf cz-desk; do
+            for pid in $(pgrep -u "$(id -u)" -x "$app"); do
+                descends "$pid" "$1" && boost_process "$pid"
+            done
+        done
+    done
+}
+
 start_cuarzo_portals() {
     # Once Crystals' Wayland socket exists (up to 15 s): the Cuarzo backend connects to it
     runtime="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
@@ -93,15 +140,23 @@ start_cuarzo_portals() {
 
 activate_session_env
 restart_portals
+priority_inherited && INHERITED=1
 
-# Crystals stays in the foreground (it needs the TTY): the portals are started alongside
+# Crystals keeps the TTY (its input: background commands would get /dev/null); the portals are
+# started alongside (by systemd, at their normal priority)
 start_cuarzo_portals &
 HELPER=$!
 
-"$COMPOSITOR" "$@"
+"$COMPOSITOR" "$@" 0<&0 &
+COMPOSITOR_PID=$!
+
+[ -z "$INHERITED" ] && boost_session "$COMPOSITOR_PID" &
+BOOSTER=$!
+
+wait "$COMPOSITOR_PID"
 STATUS=$?
 
-kill "$HELPER" 2>/dev/null
+kill "$HELPER" "$BOOSTER" 2>/dev/null
 
 restore_env
 restart_portals
