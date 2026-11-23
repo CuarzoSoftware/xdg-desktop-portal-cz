@@ -27,7 +27,7 @@ struct ext_foreign_toplevel_handle_v1;
 class Cast;
 class Session;
 
-// Logging (CZ_PORTAL_LOG_LEVEL: 0 none, 1 errors, 2 warnings, 3 info, 4 debug)
+// Logging (CZ_PORTAL_LOG_LEVEL: 0 none, 1 errors (default), 2 warnings, 3 info, 4 debug)
 enum LogLevel { Error = 1, Warning = 2, Info = 3, Debug = 4 };
 void Log(LogLevel level, const char *format, ...) __attribute__((format(printf, 2, 3)));
 

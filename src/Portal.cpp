@@ -33,7 +33,7 @@ void Log(LogLevel level, const char *format, ...)
 {
     static const int maxLevel { [] {
         const char *env { getenv("CZ_PORTAL_LOG_LEVEL") };
-        return env ? atoi(env) : int(Warning);
+        return env ? atoi(env) : int(Error);
     }() };
 
     if (int(level) > maxLevel)
