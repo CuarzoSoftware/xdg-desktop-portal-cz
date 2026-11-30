@@ -1,7 +1,8 @@
 #!/bin/sh
 # Starts a Cuarzo session (the Crystals compositor) from a TTY or a display manager.
 #
-# - Sets the session environment (desktop name, Wayland, Qt platform theme, ...).
+# - Sets the session environment (desktop name, Wayland, Qt platform theme, ...). GTK apps (and
+#   Firefox) are told to use the portals' file chooser (Desk's), like Chromium and Flatpak apps do.
 # - Points D-Bus / systemd activated services (portals, ...) at this session: its Wayland display
 #   (WAYLAND_DISPLAY=louvre), desktop name (portals pick their backends with it, e.g. screen casting
 #   through xdg-desktop-portal-cz) and theme. Portals already running (e.g. from another session of
@@ -27,13 +28,16 @@ export QT_QPA_PLATFORM="wayland;xcb"
 export MOZ_ENABLE_WAYLAND=1
 export ELECTRON_OZONE_PLATFORM_HINT=auto
 export _JAVA_AWT_WM_NONREPARENTING=1
+# Open/Save dialogs through xdg-desktop-portal (Desk's file chooser): GTK 3 and Firefox, GTK 4
+export GTK_USE_PORTAL=1
+export GDK_DEBUG="${GDK_DEBUG:+$GDK_DEBUG,}portals"
 export CZ_LOUVRE_WAYLAND_DISPLAY="$SOCKET"
 
 # Louvre runs nested if WAYLAND_DISPLAY is set: Crystals itself must not inherit another session's
 unset WAYLAND_DISPLAY DISPLAY
 
 # Variables handed to activated services (saved to restore them afterwards)
-VARS="WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XDG_SESSION_TYPE QT_QPA_PLATFORMTHEME QT_QPA_PLATFORM MOZ_ENABLE_WAYLAND ELECTRON_OZONE_PLATFORM_HINT"
+VARS="WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XDG_SESSION_TYPE QT_QPA_PLATFORMTHEME QT_QPA_PLATFORM MOZ_ENABLE_WAYLAND ELECTRON_OZONE_PLATFORM_HINT GTK_USE_PORTAL GDK_DEBUG"
 
 PORTALS="xdg-desktop-portal.service xdg-desktop-portal-gtk.service xdg-desktop-portal-gnome.service xdg-desktop-portal-wlr.service xdg-desktop-portal-cz.service"
 
@@ -51,11 +55,13 @@ activate_session_env() {
         dbus-update-activation-environment --systemd \
             WAYLAND_DISPLAY="$SOCKET" \
             XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XDG_SESSION_TYPE \
-            QT_QPA_PLATFORMTHEME QT_QPA_PLATFORM MOZ_ENABLE_WAYLAND ELECTRON_OZONE_PLATFORM_HINT
+            QT_QPA_PLATFORMTHEME QT_QPA_PLATFORM MOZ_ENABLE_WAYLAND ELECTRON_OZONE_PLATFORM_HINT \
+            GTK_USE_PORTAL GDK_DEBUG
     elif have systemctl; then
         systemctl --user set-environment WAYLAND_DISPLAY="$SOCKET"
         systemctl --user import-environment XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XDG_SESSION_TYPE \
-            QT_QPA_PLATFORMTHEME QT_QPA_PLATFORM MOZ_ENABLE_WAYLAND ELECTRON_OZONE_PLATFORM_HINT
+            QT_QPA_PLATFORMTHEME QT_QPA_PLATFORM MOZ_ENABLE_WAYLAND ELECTRON_OZONE_PLATFORM_HINT \
+            GTK_USE_PORTAL GDK_DEBUG
     fi
 
     # No X11 display here (no Xwayland): don't hand out another session's
