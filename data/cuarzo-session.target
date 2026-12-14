@@ -1,0 +1,9 @@
+# Started by cuarzo-session once Crystals is up, stopped when it exits: it brings up
+# graphical-session.target (which can't be started directly), which user services of the session
+# need (e.g. xdg-desktop-portal 1.20+ has Requisite=graphical-session.target)
+[Unit]
+Description=Cuarzo session
+Documentation=man:systemd.special(7)
+BindsTo=graphical-session.target
+Wants=graphical-session-pre.target
+After=graphical-session-pre.target

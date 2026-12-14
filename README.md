@@ -43,6 +43,9 @@ Built with the rest of Cuarzo (`with_portal`, needs `libpipewire-0.3`). It insta
 - `libexec/xdg-desktop-portal-cz`, D-Bus activated (and a systemd user service)
 - `share/xdg-desktop-portal/portals/cz.portal` (`UseIn=Cuarzo`)
 - `share/xdg-desktop-portal/cuarzo-portals.conf`: ScreenCast from this backend, the rest from GTK
+- `lib/systemd/user/cuarzo-session.target`: `cuarzo-session` starts it once Crystals is up (and stops
+  it on exit), bringing up `graphical-session.target`, without which xdg-desktop-portal 1.20+ won't
+  start
 
 Crystals sets `XDG_CURRENT_DESKTOP=Cuarzo` and exports it (and `WAYLAND_DISPLAY`) to D-Bus activation.
 If `xdg-desktop-portal` was already running from another session, restart it:

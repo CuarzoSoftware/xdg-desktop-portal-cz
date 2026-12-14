@@ -8,6 +8,8 @@
 #   through xdg-desktop-portal-cz) and theme. Portals already running (e.g. from another session of
 #   this user) are stopped; once Crystals is up, xdg-desktop-portal-cz is started and then
 #   xdg-desktop-portal restarted, so it uses the Cuarzo backend right away.
+# - Starts cuarzo-session.target meanwhile, which brings up graphical-session.target: services of the
+#   session need it (xdg-desktop-portal 1.20+ won't start without it).
 # - Gives Crystals and its shell (Firmament, Shelf, Desk) a high CPU priority (nice CUARZO_NICE,
 #   -11 by default; 0 disables it), so the desktop stays smooth under load: inherited if the user
 #   may renice, else granted by RealtimeKit to their threads. Apps launched from them run at the
@@ -134,6 +136,9 @@ start_cuarzo_portals() {
 
     [ -S "$runtime/$SOCKET" ] || return
 
+    # graphical-session.target, through cuarzo-session.target (it can't be started directly)
+    have systemctl && systemctl --user start cuarzo-session.target
+
     # Cuarzo's backend first, then the frontend, so it picks it up right away
     if have systemctl && systemctl --user daemon-reload && systemctl --user restart xdg-desktop-portal-cz.service; then
         systemctl --user restart xdg-desktop-portal.service
@@ -163,6 +168,9 @@ wait "$COMPOSITOR_PID"
 STATUS=$?
 
 kill "$HELPER" "$BOOSTER" 2>/dev/null
+
+# Stops the services bound to the session (graphical-session.target, unless another session keeps it)
+have systemctl && systemctl --user stop cuarzo-session.target
 
 restore_env
 restart_portals

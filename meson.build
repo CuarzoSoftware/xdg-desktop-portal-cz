@@ -20,6 +20,10 @@ install_data('data/cuarzo-session',
 install_data('data/cuarzo.desktop',
     install_dir : get_option('datadir') / 'wayland-sessions')
 
+# Brings up graphical-session.target while the session runs (see cuarzo-session)
+install_data('data/cuarzo-session.target',
+    install_dir : get_option('prefix') / 'lib' / 'systemd' / 'user')
+
 # Screen casting needs PipeWire: without it (e.g. no pipewire-devel) the portal isn't built
 pipewire_dep = dependency('libpipewire-0.3', version : '>= 0.3.62', required : false)
 
