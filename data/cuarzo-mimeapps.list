@@ -1,0 +1,14 @@
+# Default apps of the Cuarzo session (XDG_CURRENT_DESKTOP=Cuarzo, see the XDG MIME Applications spec).
+# The user's own choices (~/.config/mimeapps.list) win. An app that isn't installed is skipped.
+[Default Applications]
+image/png=org.cuarzo.Retina.desktop
+image/jpeg=org.cuarzo.Retina.desktop
+image/webp=org.cuarzo.Retina.desktop
+image/bmp=org.cuarzo.Retina.desktop
+image/x-bmp=org.cuarzo.Retina.desktop
+image/vnd.microsoft.icon=org.cuarzo.Retina.desktop
+image/x-icon=org.cuarzo.Retina.desktop
+image/svg+xml=org.cuarzo.Retina.desktop
+image/vnd.wap.wbmp=org.cuarzo.Retina.desktop
+application/pdf=org.cuarzo.Retina.desktop
+application/x-levels-pro-project=org.cuarzo.LevelsPro.desktop

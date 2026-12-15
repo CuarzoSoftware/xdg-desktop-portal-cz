@@ -20,6 +20,10 @@ install_data('data/cuarzo-session',
 install_data('data/cuarzo.desktop',
     install_dir : get_option('datadir') / 'wayland-sessions')
 
+# The session's default apps (XDG_CURRENT_DESKTOP=Cuarzo)
+install_data('data/cuarzo-mimeapps.list',
+    install_dir : get_option('datadir') / 'applications')
+
 # Brings up graphical-session.target while the session runs (see cuarzo-session)
 install_data('data/cuarzo-session.target',
     install_dir : get_option('prefix') / 'lib' / 'systemd' / 'user')
