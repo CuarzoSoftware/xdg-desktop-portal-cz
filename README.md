@@ -47,6 +47,10 @@ Built with the rest of Cuarzo (`with_portal`, needs `libpipewire-0.3`). It insta
   it on exit), bringing up `graphical-session.target`, without which xdg-desktop-portal 1.20+ won't
   start
 
+The shell (Firmament, Shelf, Desk, Gazette and Launchpad) runs in systemd user services, installed by
+each project. Crystals starts them in a session started by `cuarzo-session`, and they're started again
+if they crash: `systemctl --user restart cz-shelf`, `journalctl --user -u cz-shelf`.
+
 Crystals sets `XDG_CURRENT_DESKTOP=Cuarzo` and exports it (and `WAYLAND_DISPLAY`) to D-Bus activation.
 If `xdg-desktop-portal` was already running from another session, restart it:
 `systemctl --user restart xdg-desktop-portal`.

@@ -10,15 +10,15 @@
 #   xdg-desktop-portal restarted, so it uses the Cuarzo backend right away.
 # - Starts cuarzo-session.target meanwhile, which brings up graphical-session.target: services of the
 #   session need it (xdg-desktop-portal 1.20+ won't start without it).
-# - Gives Crystals and its shell (Firmament, Shelf, Desk) a high CPU priority (nice CUARZO_NICE,
-#   -11 by default; 0 disables it), so the desktop stays smooth under load: inherited if the user
-#   may renice, else granted by RealtimeKit to their threads. Apps launched from them run at the
-#   normal priority.
+# - The desktop shell (Firmament, Shelf, Desk, Gazette, Launchpad) runs in systemd user services,
+#   started by Crystals once it's up (CUARZO_SESSION_SERVICES, see its ShellServices) and again if
+#   they crash, stopped here with cuarzo-session.target.
+# - Crystals asks for a high CPU priority by itself, for its main thread and those of the screens, so the
+#   desktop stays smooth under load (CUARZO_NICE, -11 by default; 0 disables it). See CZThread.
 # - Runs Crystals, then restores the previous activation environment and restarts the portals again,
 #   so another session of this user (e.g. GNOME on another TTY) keeps working.
 
 COMPOSITOR="${CUARZO_COMPOSITOR:-cz-crystals}"
-NICE="${CUARZO_NICE:--11}"
 SOCKET="${CZ_LOUVRE_WAYLAND_DISPLAY:-louvre}"
 
 # Session environment (inherited by Crystals and the apps it launches)
@@ -37,6 +37,12 @@ export CZ_LOUVRE_WAYLAND_DISPLAY="$SOCKET"
 
 # Louvre runs nested if WAYLAND_DISPLAY is set: Crystals itself must not inherit another session's
 unset WAYLAND_DISPLAY DISPLAY
+
+# The shell in its systemd services, if there's a user manager: Crystals starts them
+unset CUARZO_SESSION_SERVICES
+systemctl --user show-environment >/dev/null 2>&1 && export CUARZO_SESSION_SERVICES=1
+SHELL_SERVICES="cz-firmament.service cz-shelf.service cz-desk.service cz-gazette.service cz-launchpad.service"
+SHELL_ENV="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/cuarzo-session.env"
 
 # Variables handed to activated services (saved to restore them afterwards)
 VARS="WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XDG_SESSION_TYPE QT_QPA_PLATFORMTHEME QT_QPA_PLATFORM MOZ_ENABLE_WAYLAND ELECTRON_OZONE_PLATFORM_HINT GTK_USE_PORTAL GDK_DEBUG"
@@ -83,46 +89,13 @@ restore_env() {
     done
 }
 
-# High priority (nice NICE) for the desktop: Crystals and its shell (Firmament, Shelf, Desk).
-# Allowed (CAP_SYS_NICE, RLIMIT_NICE): this shell's, inherited by them (apps launched from them get
-# the normal one back, see CZProcess::SpawnDetached()). Else RealtimeKit grants it (down to its
-# MinNiceLevel, -15), per thread and not inherited (reset on fork): see boost_session().
-priority_inherited() {
-    [ "$NICE" -lt 0 ] 2>/dev/null && renice -n "$NICE" -p $$ >/dev/null 2>&1
-}
-
-# Whether process $1 descends from process $2
-descends() {
-    pid=$1
-    while [ -n "$pid" ] && [ "$pid" -gt 1 ] 2>/dev/null; do
-        [ "$pid" = "$2" ] && return 0
-        pid="$(awk '{ print $4 }' "/proc/$pid/stat" 2>/dev/null)"
-    done
-    return 1
-}
-
-# Every thread of process $1, through RealtimeKit
-boost_process() {
-    for task in /proc/"$1"/task/*; do
-        busctl --system call org.freedesktop.RealtimeKit1 /org/freedesktop/RealtimeKit1 \
-            org.freedesktop.RealtimeKit1 MakeThreadHighPriorityWithPID tti "$1" "${task##*/}" -- "$NICE" >/dev/null 2>&1
-    done
-}
-
-# Crystals ($1) and its shell, once they're up (their threads too: a few seconds later, again)
-boost_session() {
-    [ "$NICE" -lt 0 ] 2>/dev/null && have busctl && have pgrep || return
-
-    for round in 1 2; do
-        sleep "$([ $round = 1 ] && echo 3 || echo 10)"
-        boost_process "$1"
-
-        for app in cz-firmament cz-shelf cz-desk; do
-            for pid in $(pgrep -u "$(id -u)" -x "$app"); do
-                descends "$pid" "$1" && boost_process "$pid"
-            done
-        done
-    done
+# Stops the services bound to the session (graphical-session.target, unless another session keeps it)
+# and the shell's, which fail when Crystals goes away. Without SHELL_ENV they can't start again
+stop_shell() {
+    rm -f "$SHELL_ENV"
+    have systemctl || return
+    systemctl --user stop cuarzo-session.target $SHELL_SERVICES 2>/dev/null
+    systemctl --user reset-failed $SHELL_SERVICES 2>/dev/null
 }
 
 start_cuarzo_portals() {
@@ -151,7 +124,15 @@ start_cuarzo_portals() {
 
 activate_session_env
 restart_portals
-priority_inherited && INHERITED=1
+
+# Left by a session that was killed: its services aren't this one's, and systemd refuses to start again
+# those that failed over and over without it
+stop_shell
+
+# Logging out (logind's Terminate) signals every process of the session, this one too: it ends as usual,
+# cleaning up, instead of dying right away
+COMPOSITOR_PID=
+trap '[ -n "$COMPOSITOR_PID" ] && kill "$COMPOSITOR_PID" 2>/dev/null' TERM HUP INT
 
 # Crystals keeps the TTY (its input: background commands would get /dev/null); the portals are
 # started alongside (by systemd, at their normal priority)
@@ -161,18 +142,16 @@ HELPER=$!
 "$COMPOSITOR" "$@" 0<&0 &
 COMPOSITOR_PID=$!
 
-[ -z "$INHERITED" ] && boost_session "$COMPOSITOR_PID" &
-BOOSTER=$!
-
 wait "$COMPOSITOR_PID"
 STATUS=$?
 
-kill "$HELPER" "$BOOSTER" 2>/dev/null
+kill "$HELPER" 2>/dev/null
 
-# Stops the services bound to the session (graphical-session.target, unless another session keeps it)
-have systemctl && systemctl --user stop cuarzo-session.target
-
+stop_shell
 restore_env
 restart_portals
+
+# If this script was told to end, Crystals may still be ending
+wait "$COMPOSITOR_PID" 2>/dev/null
 
 exit $STATUS
