@@ -726,7 +726,7 @@ void Cast::onParamChanged(void *data, UInt32 id, const spa_pod *param)
         if (modifierProp->flags & SPA_POD_PROP_FLAG_DONT_FIXATE)
         {
             const spa_pod *choice { &modifierProp->value };
-            const UInt32 count { SPA_POD_CHOICE_N_VALUES(choice) };
+            const UInt32 count { UInt32(SPA_POD_CHOICE_N_VALUES(choice)) };
             const auto *values { static_cast<const UInt64*>(SPA_POD_CHOICE_VALUES(choice)) };
             std::vector<UInt64> modifiers;
 

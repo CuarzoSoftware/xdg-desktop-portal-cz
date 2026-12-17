@@ -334,11 +334,14 @@ static void OnPipeWireError(void*, uint32_t, int, int, const char *message)
     exit(1);
 }
 
-static const pw_core_events PipeWireCoreEvents
-{
-    .version = PW_VERSION_CORE_EVENTS,
-    .error = OnPipeWireError
-};
+// Built field by field: the other callbacks stay null (designated initializers would have to
+// name every one before error)
+static const pw_core_events PipeWireCoreEvents { []{
+    pw_core_events events {};
+    events.version = PW_VERSION_CORE_EVENTS;
+    events.error = OnPipeWireError;
+    return events;
+}() };
 
 bool Portal::initPipeWire() noexcept
 {
