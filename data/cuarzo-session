@@ -13,6 +13,9 @@
 # - The desktop shell (Firmament, Shelf, Desk, Gazette, Launchpad) runs in systemd user services,
 #   started by Crystals once it's up (CUARZO_SESSION_SERVICES, see its ShellServices) and again if
 #   they crash, stopped here with cuarzo-session.target.
+# - The asset broker (icons, window shadows, wallpapers… shared between apps) is started before
+#   Crystals, alongside it: Crystals is its first client, and would otherwise wait for it to start
+#   (socket activation). Not if sharing is off (Settings > Displays > Graphics).
 # - Crystals asks for a high CPU priority by itself, for its main thread and those of the screens, so the
 #   desktop stays smooth under load (CUARZO_NICE, -11 by default; 0 disables it). See CZThread.
 # - Runs Crystals, then restores the previous activation environment and restarts the portals again,
@@ -98,6 +101,20 @@ stop_shell() {
     systemctl --user reset-failed $SHELL_SERVICES 2>/dev/null
 }
 
+# Unless the user turned sharing off (see ABCore::Enabled()) or it's forced off for this session
+asset_broker_enabled() {
+    [ "$CZ_ASSET_BROKER_MODE" = local ] && return 1
+    conf="${XDG_CONFIG_HOME:-$HOME/.config}/cz-asset-broker/asset-broker.conf"
+    ! grep -Eq '^[[:space:]]*Enabled[[:space:]]*=[[:space:]]*(false|0)[[:space:]]*$' "$conf" 2>/dev/null
+}
+
+start_asset_broker() {
+    # Not waited for: it starts while Crystals does (connections wait in its socket meanwhile)
+    if [ -n "$CUARZO_SESSION_SERVICES" ] && asset_broker_enabled; then
+        systemctl --user start --no-block cz-asset-broker.service 2>/dev/null
+    fi
+}
+
 start_cuarzo_portals() {
     # Once Crystals' Wayland socket exists (up to 15 s): the Cuarzo backend connects to it
     runtime="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
@@ -133,6 +150,8 @@ stop_shell
 # cleaning up, instead of dying right away
 COMPOSITOR_PID=
 trap '[ -n "$COMPOSITOR_PID" ] && kill "$COMPOSITOR_PID" 2>/dev/null' TERM HUP INT
+
+start_asset_broker
 
 # Crystals keeps the TTY (its input: background commands would get /dev/null); the portals are
 # started alongside (by systemd, at their normal priority)
